@@ -96,6 +96,10 @@ jobs:
       - name: Resolve Maven dependencies for Trivy
         run: mvn -B dependency:go-offline --file ./pom.xml
 
+      # Trivy does not create the output file's directory, and fails without writing the report.
+      - name: Create SARIF output directory
+        run: mkdir -p sarif
+
       - name: Run Trivy vulnerability scanner on filesystem
         # Pinned to a commit (v0.36.0): a security scanner should never run from a moving branch.
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
