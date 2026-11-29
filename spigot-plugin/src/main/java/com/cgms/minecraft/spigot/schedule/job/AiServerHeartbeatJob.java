@@ -6,8 +6,6 @@
 
 package com.cgms.minecraft.spigot.schedule.job;
 
-import com.cgms.minecraft.messaging.HeartbeatQueueManager;
-import com.cgms.minecraft.messaging.HeartbeatRequestEvent;
 import org.quartz.Job;
 import org.quartz.JobExecutionContext;
 import org.quartz.JobExecutionException;
@@ -22,9 +20,6 @@ public class AiServerHeartbeatJob implements Job
     {
         LOGGER.debug( "Executing server heartbeat job." );
 
-        HeartbeatRequestEvent heartbeatRequestEvent = new HeartbeatRequestEvent( "Alive?" );
-        HeartbeatQueueManager.getInstance().sendHeartbeatMessage( heartbeatRequestEvent );
-
-        LOGGER.debug( "Sent heartbeat event to server." );
+        // TODO: Send the heartbeat to the AI server over REST.
     }
 }

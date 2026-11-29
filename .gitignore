@@ -10,3 +10,6 @@
 /httpRequests/
 **.iml
 
+
+# Locally built/downloaded server jars (Spigot cannot be redistributed; the Docker build fetches them)
+/Minecraft-Spigot-Libs/

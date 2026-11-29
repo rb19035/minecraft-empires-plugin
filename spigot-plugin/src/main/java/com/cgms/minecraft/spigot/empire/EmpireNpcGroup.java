@@ -8,18 +8,18 @@ package com.cgms.minecraft.spigot.empire;
 
 import java.util.List;
 
-public class EmpireUnitGroup
+public class EmpireNpcGroup
 {
     private String groupName;
     private List<EmpireNPC> units;
 
-    public EmpireUnitGroup( String groupName, List<EmpireNPC> units )
+    public EmpireNpcGroup( String groupName, List<EmpireNPC> units )
     {
         this.groupName = groupName;
         this.units = units;
     }
 
-    public EmpireUnitGroup()
+    public EmpireNpcGroup()
     {
 
     }

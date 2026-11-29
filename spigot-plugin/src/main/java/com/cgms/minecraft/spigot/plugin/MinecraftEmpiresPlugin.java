@@ -6,7 +6,6 @@
 
 package com.cgms.minecraft.spigot.plugin;
 
-import com.cgms.minecraft.messaging.ActiveMqConnectionManager;
 import com.cgms.minecraft.spigot.command.EmpireCommand;
 import com.cgms.minecraft.spigot.command.EmpireCommandTabCompleter;
 import com.cgms.minecraft.spigot.command.MagicItemsGuiCommand;
@@ -21,12 +20,9 @@ import org.quartz.impl.StdSchedulerFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import javax.jms.JMSException;
-
 public class MinecraftEmpiresPlugin extends JavaPlugin implements Listener
 {
     private static final Logger LOGGER = LoggerFactory.getLogger( MinecraftEmpiresPlugin.class.getName() );
-    private ActiveMqConnectionManager activeMqConnectionManager;
 
     @Override
     public void onEnable()
@@ -55,10 +51,6 @@ public class MinecraftEmpiresPlugin extends JavaPlugin implements Listener
             this.getCommand( "empire-cmd" ).setTabCompleter( new EmpireCommandTabCompleter() );
 
 
-            // Start the ActiveMQ connection manager to communicate with the AI server
-            this.activeMqConnectionManager = ActiveMqConnectionManager.getInstance();
-            this.activeMqConnectionManager.start();
-
             SchedulerFactory sf = new StdSchedulerFactory();
             Scheduler scheduler = sf.getScheduler();
 
@@ -80,11 +72,6 @@ public class MinecraftEmpiresPlugin extends JavaPlugin implements Listener
 
             Runtime.getRuntime().addShutdownHook( new Thread( new SystemShutdownHook() ) );
 
-        } catch ( JMSException jmse )
-        {
-            LOGGER.error( "Failed to start ActiveMQ connection and cannot continue plugin initialization.", jmse );
-            throw new RuntimeException( jmse );
-
         } catch ( Exception e )
         {
             LOGGER.error( "Minecraft Empires Plugin failed to load!", e );
@@ -95,10 +82,6 @@ public class MinecraftEmpiresPlugin extends JavaPlugin implements Listener
     @Override
     public void onDisable()
     {
-        if ( activeMqConnectionManager != null )
-        {
-            activeMqConnectionManager.stop();
-        }
         LOGGER.info("Minecraft Empires Plugin has been disabled!");
     }
 
