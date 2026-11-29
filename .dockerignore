@@ -1,0 +1,4 @@
+# The spigot-plugin Dockerfile downloads or builds everything it needs. The only file it may take
+# from the build context is the locally built plugin jar, used with --build-arg PLUGIN_SOURCE=local.
+*
+!spigot-plugin/target/minecraft-empires-spigot-plugin-*-jar-with-dependencies.jar
