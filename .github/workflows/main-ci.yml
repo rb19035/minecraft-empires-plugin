@@ -34,10 +34,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK 21
+      - name: Set up JDK 25
         uses: actions/setup-java@v4
         with:
-          java-version: '21'
+          java-version: '25'
           distribution: 'temurin'
           cache: maven
 
@@ -88,23 +88,25 @@ jobs:
         with:
           scan-type: 'fs'
           scan-ref: '.'
+          scanners: 'vuln'
           format: 'sarif'
           output: sarif/${{ github.event.repository.name }}.trivy.sca.${{ github.run_number }}.sarif
-          severity: 'CRITICAL,HIGH, MEDIUM, LOW'
-          exit-code: '1' # Fails pipeline if critical/high vulns found
+          severity: 'CRITICAL,HIGH,MEDIUM,LOW'
+          exit-code: '1' # Fails the pipeline if any vulnerability of the severities above is found
 
       - name: SCA GAS Upload
+        if: always() # upload even when Trivy finds vulnerabilities and fails the job
         uses: github/codeql-action/upload-sarif@v4
         continue-on-error: true
         with:
-          sarif_file: sarif/${{ github.event.repository.name }}.tivy.sca.${{ github.run_number }}.sarif
+          sarif_file: sarif/${{ github.event.repository.name }}.trivy.sca.${{ github.run_number }}.sarif
 
       - name: Upload SCA SARIF artifact
-        if: always() # upload even when Semgrep exits non-zero
+        if: always() # upload even when Trivy exits non-zero
         uses: actions/upload-artifact@v5
         with:
-          name: ${{ github.event.repository.name }}.tivy.sca.${{ github.run_number }}.sarif
-          path: sarif/${{ github.event.repository.name }}.tivy.sca.${{ github.run_number }}.sarif
+          name: ${{ github.event.repository.name }}.trivy.sca.${{ github.run_number }}.sarif
+          path: sarif/${{ github.event.repository.name }}.trivy.sca.${{ github.run_number }}.sarif
           retention-days: 2
 
   security-sast:
@@ -166,6 +168,9 @@ jobs:
 
   upload-sarif-files:
     needs: [ build, security-sast, security-sca ]
+    # Run even when a scan job failed (that is when there are findings to keep), but not when the
+    # workflow was cancelled or the build itself failed (then the scans never ran).
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
         - name: Download SARIF files
@@ -185,14 +190,18 @@ jobs:
           run: ls -l
 
         - name: Upload SCA SARIF to S3
+          # Skipped if the Trivy job died before producing its report.
+          if: hashFiles(format('{0}.trivy.sca.{1}.sarif/*.sarif', github.event.repository.name, github.run_number)) != ''
           run: |
             aws s3 cp \
-              ${{ github.event.repository.name }}.tivy.sca.${{ github.run_number }}.sarif/${{ github.event.repository.name }}.tivy.sca.${{ github.run_number }}.sarif \
-              s3://${{ secrets.AWS_S3_DOJO_BUCKET }}/${{ github.event.repository.name }}.tivy.sca.${{ github.run_number }}.sarif \
+              ${{ github.event.repository.name }}.trivy.sca.${{ github.run_number }}.sarif/${{ github.event.repository.name }}.trivy.sca.${{ github.run_number }}.sarif \
+              s3://${{ secrets.AWS_S3_DOJO_BUCKET }}/${{ github.event.repository.name }}.trivy.sca.${{ github.run_number }}.sarif \
               --sse aws:kms \
               --no-progress
 
         - name: Upload SAST SARIF to S3
+          # Skipped if the Semgrep job was skipped (Dependabot PRs) or died before producing its report.
+          if: hashFiles(format('{0}.semgrp.sast.{1}.sarif/*.sarif', github.event.repository.name, github.run_number)) != ''
           run: |
             aws s3 cp \
               ./${{ github.event.repository.name }}.semgrp.sast.${{ github.run_number }}.sarif/${{ github.event.repository.name }}.semgrp.sast.${{ github.run_number }}.sarif \
