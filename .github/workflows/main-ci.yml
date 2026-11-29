@@ -83,8 +83,22 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      # Trivy resolves each pom's parents and BOMs to work out the full dependency tree. On a fresh
+      # runner it fetches them from Maven Central, which rate-limits it (HTTP 429) and Trivy then
+      # aborts without writing its report. Fill ~/.m2 first so Trivy reads them locally instead.
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: maven
+
+      - name: Resolve Maven dependencies for Trivy
+        run: mvn -B dependency:go-offline --file ./pom.xml
+
       - name: Run Trivy vulnerability scanner on filesystem
-        uses: aquasecurity/trivy-action@master
+        # Pinned to a commit (v0.36.0): a security scanner should never run from a moving branch.
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: 'fs'
           scan-ref: '.'
