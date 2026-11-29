@@ -1,0 +1,61 @@
+# Publishes the Spigot plugin jar as a GitHub Release when a version tag is pushed, e.g.
+#
+#   git tag v0.9 && git push origin v0.9
+#
+# The tag (without the leading "v") must equal the spigot-plugin version in spigot-plugin/pom.xml.
+# The release gets the jar and a matching .sha256 file; spigot-plugin/Dockerfile downloads both
+# (PLUGIN_VERSION build arg), so the Docker image can be built without running Maven.
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: maven
+
+      - name: Check the tag matches the plugin version
+        run: |
+          POM_VERSION=$(mvn -B -q -pl spigot-plugin help:evaluate -Dexpression=project.version -DforceStdout)
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          if [ "$POM_VERSION" != "$TAG_VERSION" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match spigot-plugin version $POM_VERSION in spigot-plugin/pom.xml"
+            exit 1
+          fi
+          echo "PLUGIN_VERSION=$POM_VERSION" >> "$GITHUB_ENV"
+
+      - name: Build with Maven
+        run: mvn -B package --file ./pom.xml
+
+      - name: Create checksum
+        working-directory: spigot-plugin/target
+        run: |
+          JAR="minecraft-empires-spigot-plugin-${PLUGIN_VERSION}-jar-with-dependencies.jar"
+          sha256sum "$JAR" > "$JAR.sha256"
+          cat "$JAR.sha256"
+          echo "PLUGIN_JAR=$JAR" >> "$GITHUB_ENV"
+
+      - name: Create GitHub Release
+        working-directory: spigot-plugin/target
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "$PLUGIN_JAR" "$PLUGIN_JAR.sha256" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Minecraft Empires $GITHUB_REF_NAME" \
+            --generate-notes
