@@ -1,9 +1,5 @@
 FROM eclipse-temurin:23-jre-noble
 ENV AI_API_KEY=NA
-ENV ACTIVE_MQ_HOST=localhost
-ENV ACTIVE_MQ_PORT=61616
-ENV ACTIVE_MQ_USERNAME=NA
-ENV ACTIVE_MQ_PASSWORD=NA
 ARG DEBIAN_FRONTEND=noninteractive
 RUN useradd -ms /bin/bash minecraft
 USER minecraft
