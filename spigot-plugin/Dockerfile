@@ -23,6 +23,9 @@
 #                                        copied to /home/minecraft/, so <dir> must contain
 #                                        latest-survival-spigot/. Leave out any server or plugin
 #                                        jars: the image always uses the versions pinned below.
+#                                        server.properties, bukkit.yml, spigot.yml and
+#                                        commands.yml are moved into config/ (see below); they
+#                                        only reach a config volume that is still empty.
 #
 # Run (the server needs a TTY/stdin, or it stops when the console hits EOF). Setting
 # com.mojang.eula.agree=true means you accept the Minecraft EULA (https://www.minecraft.net/eula):
@@ -32,6 +35,7 @@
 #       -v mc-world:/home/minecraft/latest-survival-spigot/world \
 #       -v mc-world-nether:/home/minecraft/latest-survival-spigot/world_nether \
 #       -v mc-world-the-end:/home/minecraft/latest-survival-spigot/world_the_end \
+#       -v mc-config:/home/minecraft/latest-survival-spigot/config \
 #       -v mc-empires:/home/minecraft/latest-survival-spigot/plugins/Empires \
 #       -v mc-citizens:/home/minecraft/latest-survival-spigot/plugins/Citizens \
 #       -v mc-sentinel:/home/minecraft/latest-survival-spigot/plugins/Sentinel \
@@ -49,6 +53,11 @@
 #
 # Never publish the debug port on an interface others can reach: anyone who can connect to it can
 # run code on the server.
+#
+# Server settings: server.properties, bukkit.yml, spigot.yml and commands.yml are kept in the
+# config volume (latest-survival-spigot/config/), not in the server folder. Edit them there and
+# restart the container to apply the changes. A new, empty config volume gets fresh defaults on
+# first start.
 #
 # Bind mounts: to keep the data in host directories, or to migrate an existing game, replace the
 # named volumes with host paths, e.g. -v /path/to/server-data/world:/home/minecraft/latest-survival-spigot/world.
@@ -97,6 +106,23 @@ FROM eclipse-temurin:25-jdk-noble AS tools
 RUN apt-get update \
  && apt-get install -y --no-install-recommends git curl ca-certificates \
  && rm -rf /var/lib/apt/lists/*
+
+# Prepare the server folder:
+# - Create every VOLUME mount point (see the runtime stage). Docker creates a missing mount point
+#   owned by root, and a new named volume copies that owner, so the non-root server could not
+#   write its worlds, logs or plugin data. Created here, they get RUN_UID:RUN_GID like the rest.
+#   Keep this list in step with VOLUME below.
+# - The server's own config files live in config/ (a volume), not in the server folder. Move any
+#   that a seeded server context has in the old place, so they are used rather than ignored.
+FROM tools AS server-seed
+COPY --from=server . /seed/
+RUN mkdir -p /seed/latest-survival-spigot \
+ && cd /seed/latest-survival-spigot \
+ && mkdir -p world world_nether world_the_end config \
+             plugins/Empires plugins/Citizens plugins/Sentinel logs crash-reports \
+ && for f in server.properties bukkit.yml spigot.yml commands.yml; do \
+        if [ -f "$f" ] && [ ! -e "config/$f" ]; then mv "$f" config/; fi; \
+    done
 
 # ---------------------------------------------------------------------------------------------
 # Plugin jar: from a GitHub Release, or from the local Maven build.
@@ -154,7 +180,7 @@ ARG SERVER_HOME=/home/minecraft/latest-survival-spigot
 ARG RUN_UID=584792
 ARG RUN_GID=584792
 
-COPY --from=server --chown=${RUN_UID}:${RUN_GID} . /home/minecraft/
+COPY --from=server-seed --chown=${RUN_UID}:${RUN_GID} /seed/ /home/minecraft/
 
 COPY --from=builder --chown=${RUN_UID}:${RUN_GID} /out/spigot.jar ${SERVER_HOME}/spigot.jar
 COPY --from=builder --chown=${RUN_UID}:${RUN_GID} /out/plugins/ ${SERVER_HOME}/plugins/
@@ -168,7 +194,12 @@ COPY --from=plugin --chown=${RUN_UID}:${RUN_GID} /plugin/ ${SERVER_HOME}/plugins
 # A named volume is seeded with the content baked into this image the first time it is used; a
 # bind mount is not, so copy existing data in yourself and make the host directories writable by
 # RUN_UID:RUN_GID (see the host setup at the top).
+# config/ holds the server's settings (server.properties, bukkit.yml, spigot.yml, commands.yml),
+# so they can be edited on the host and survive upgrades. Spigot is pointed at them in ENTRYPOINT
+# and writes any that are missing on first start.
+# Every path here must also be created in the server-seed stage, or its volume is owned by root.
 VOLUME ["${SERVER_HOME}/world", "${SERVER_HOME}/world_nether", "${SERVER_HOME}/world_the_end", \
+        "${SERVER_HOME}/config", \
         "${SERVER_HOME}/plugins/Empires", "${SERVER_HOME}/plugins/Citizens", \
         "${SERVER_HOME}/plugins/Sentinel", \
         "${SERVER_HOME}/logs", "${SERVER_HOME}/crash-reports"]
@@ -185,4 +216,8 @@ EXPOSE 25565
 #   docker run -e JDK_JAVA_OPTIONS="-Xms2G -Xmx8G -Dcom.mojang.eula.agree=true" ...
 ENV JDK_JAVA_OPTIONS="-Xms1G -Xmx4G"
 
-ENTRYPOINT ["java", "-XX:+UseG1GC", "-jar", "spigot.jar", "nogui"]
+ENTRYPOINT ["java", "-XX:+UseG1GC", "-jar", "spigot.jar", "nogui", \
+            "--config", "config/server.properties", \
+            "--bukkit-settings", "config/bukkit.yml", \
+            "--spigot-settings", "config/spigot.yml", \
+            "--commands-settings", "config/commands.yml"]
