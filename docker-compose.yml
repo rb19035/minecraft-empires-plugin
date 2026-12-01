@@ -38,9 +38,10 @@ services:
       - world:/home/minecraft/latest-survival-spigot/world
       - world-nether:/home/minecraft/latest-survival-spigot/world_nether
       - world-the-end:/home/minecraft/latest-survival-spigot/world_the_end
-      # Server settings: server.properties, bukkit.yml, spigot.yml and commands.yml. Edit them
-      # here and restart the container to apply. A bind mount such as ./server-data/config makes
-      # them easy to edit on the host.
+      # Server settings (server.properties, bukkit.yml, spigot.yml, ...) and the operator,
+      # whitelist and ban lists (ops.json, whitelist.json, banned-*.json). Edit them here and
+      # restart the container to apply. A bind mount such as ./server-data/config makes them easy
+      # to edit on the host.
       - config:/home/minecraft/latest-survival-spigot/config
       - empires-data:/home/minecraft/latest-survival-spigot/plugins/Empires
       - citizens-data:/home/minecraft/latest-survival-spigot/plugins/Citizens

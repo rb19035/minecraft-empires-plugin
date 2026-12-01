@@ -23,9 +23,9 @@
 #                                        copied to /home/minecraft/, so <dir> must contain
 #                                        latest-survival-spigot/. Leave out any server or plugin
 #                                        jars: the image always uses the versions pinned below.
-#                                        server.properties, bukkit.yml, spigot.yml and
-#                                        commands.yml are moved into config/ (see below); they
-#                                        only reach a config volume that is still empty.
+#                                        Config files (server.properties, ops.json, ...) are
+#                                        moved into config/ (see below); they only reach a
+#                                        config volume that is still empty.
 #
 # Run (the server needs a TTY/stdin, or it stops when the console hits EOF). Setting
 # com.mojang.eula.agree=true means you accept the Minecraft EULA (https://www.minecraft.net/eula):
@@ -54,10 +54,11 @@
 # Never publish the debug port on an interface others can reach: anyone who can connect to it can
 # run code on the server.
 #
-# Server settings: server.properties, bukkit.yml, spigot.yml and commands.yml are kept in the
-# config volume (latest-survival-spigot/config/), not in the server folder. Edit them there and
-# restart the container to apply the changes. A new, empty config volume gets fresh defaults on
-# first start.
+# Server settings are kept in the config volume (latest-survival-spigot/config/), not in the
+# server folder: server.properties, bukkit.yml, spigot.yml, commands.yml, the operator, whitelist
+# and ban lists (ops.json, whitelist.json, banned-players.json, banned-ips.json), usercache.json,
+# permissions.yml and help.yml. Edit them there and restart the container to apply the changes.
+# A new, empty config volume gets fresh defaults on first start.
 #
 # Bind mounts: to keep the data in host directories, or to migrate an existing game, replace the
 # named volumes with host paths, e.g. -v /path/to/server-data/world:/home/minecraft/latest-survival-spigot/world.
@@ -112,17 +113,25 @@ RUN apt-get update \
 #   owned by root, and a new named volume copies that owner, so the non-root server could not
 #   write its worlds, logs or plugin data. Created here, they get RUN_UID:RUN_GID like the rest.
 #   Keep this list in step with VOLUME below.
-# - The server's own config files live in config/ (a volume), not in the server folder. Move any
-#   that a seeded server context has in the old place, so they are used rather than ignored.
+# - The server's config files live in config/ (a volume), not in the server folder. Move any that
+#   a seeded server context has in the old place, so they are used rather than ignored.
+#   - CONFIG_FILES: Spigot is pointed at these with command-line options (see ENTRYPOINT).
+#   - LINKED_FILES: Spigot has no option for these, so the server folder gets a symlink to each
+#     one in config/. The server reads and writes them in place, so the writes land in the
+#     volume; a file missing from config/ is created there on first use.
 FROM tools AS server-seed
+ARG CONFIG_FILES="server.properties bukkit.yml spigot.yml commands.yml"
+ARG LINKED_FILES="ops.json whitelist.json banned-players.json banned-ips.json usercache.json \
+                  permissions.yml help.yml"
 COPY --from=server . /seed/
 RUN mkdir -p /seed/latest-survival-spigot \
  && cd /seed/latest-survival-spigot \
  && mkdir -p world world_nether world_the_end config \
              plugins/Empires plugins/Citizens plugins/Sentinel logs crash-reports \
- && for f in server.properties bukkit.yml spigot.yml commands.yml; do \
-        if [ -f "$f" ] && [ ! -e "config/$f" ]; then mv "$f" config/; fi; \
-    done
+ && for f in ${CONFIG_FILES} ${LINKED_FILES}; do \
+        if [ -f "$f" ] && [ ! -L "$f" ] && [ ! -e "config/$f" ]; then mv "$f" config/; fi; \
+    done \
+ && for f in ${LINKED_FILES}; do rm -f "$f"; ln -s "config/$f" "$f"; done
 
 # ---------------------------------------------------------------------------------------------
 # Plugin jar: from a GitHub Release, or from the local Maven build.
@@ -194,9 +203,9 @@ COPY --from=plugin --chown=${RUN_UID}:${RUN_GID} /plugin/ ${SERVER_HOME}/plugins
 # A named volume is seeded with the content baked into this image the first time it is used; a
 # bind mount is not, so copy existing data in yourself and make the host directories writable by
 # RUN_UID:RUN_GID (see the host setup at the top).
-# config/ holds the server's settings (server.properties, bukkit.yml, spigot.yml, commands.yml),
-# so they can be edited on the host and survive upgrades. Spigot is pointed at them in ENTRYPOINT
-# and writes any that are missing on first start.
+# config/ holds the server's settings and its operator, whitelist and ban lists, so they can be
+# edited on the host and survive upgrades (see the server-seed stage for how each file gets
+# there). The server writes any that are missing on first start.
 # Every path here must also be created in the server-seed stage, or its volume is owned by root.
 VOLUME ["${SERVER_HOME}/world", "${SERVER_HOME}/world_nether", "${SERVER_HOME}/world_the_end", \
         "${SERVER_HOME}/config", \
