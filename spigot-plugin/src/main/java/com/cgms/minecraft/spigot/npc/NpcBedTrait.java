@@ -16,6 +16,7 @@ import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
+import org.bukkit.entity.Villager;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -137,6 +138,11 @@ public class NpcBedTrait extends Trait
 
         if ( sleeping )
         {
+            // Something (vanilla AI, damage) may have woken a villager up: lie down again on the next check.
+            if ( npc.getEntity() instanceof Villager villager && !villager.isSleeping() )
+            {
+                sleeping = false;
+            }
             return;
         }
 
@@ -183,7 +189,23 @@ public class NpcBedTrait extends Trait
     private void lieDown( Block head )
     {
         npc.getNavigator().cancelNavigation();
-        npc.getOrAddTrait( SleepTrait.class ).setSleeping( head.getLocation() );
+
+        if ( npc.getEntity() instanceof Villager villager )
+        {
+            // Citizens' SleepTrait.setSleeping() always calls Villager.wakeup() first, and Spigot throws
+            // IllegalStateException ("Cannot wakeup if not sleeping") when the villager is awake. So villagers are put
+            // to bed directly, and any SleepTrait left over from earlier versions is removed.
+            removeSleepTrait();
+            if ( !villager.isSleeping() && !villager.sleep( head.getLocation() ) )
+            {
+                LOGGER.debug( "NPC {} could not lie down in its bed (occupied?); will retry", npc.getId() );
+                return;
+            }
+        } else
+        {
+            npc.getOrAddTrait( SleepTrait.class ).setSleeping( head.getLocation() );
+        }
+
         sleeping = true;
         headingToBed = false;
         LOGGER.debug( "NPC {} is asleep", npc.getId() );
@@ -191,10 +213,20 @@ public class NpcBedTrait extends Trait
 
     private void wakeUp()
     {
-        SleepTrait sleepTrait = npc.getTraitNullable( SleepTrait.class );
-        if ( sleepTrait != null && ( sleeping || sleepTrait.isSleeping() ) )
+        if ( npc.isSpawned() && npc.getEntity() instanceof Villager villager )
         {
-            sleepTrait.setSleeping( null );
+            removeSleepTrait();
+            if ( villager.isSleeping() )
+            {
+                villager.wakeup();
+            }
+        } else
+        {
+            SleepTrait sleepTrait = npc.getTraitNullable( SleepTrait.class );
+            if ( sleepTrait != null && ( sleeping || sleepTrait.isSleeping() ) )
+            {
+                sleepTrait.setSleeping( null );
+            }
         }
         if ( headingToBed && npc.isSpawned() )
         {
@@ -203,6 +235,14 @@ public class NpcBedTrait extends Trait
         sleeping = false;
         headingToBed = false;
         walkingTicks = 0;
+    }
+
+    private void removeSleepTrait()
+    {
+        if ( npc.hasTrait( SleepTrait.class ) )
+        {
+            npc.removeTrait( SleepTrait.class );
+        }
     }
 
     private Block findBedHead()
