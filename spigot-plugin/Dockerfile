@@ -96,7 +96,7 @@ ARG SENTINEL_SHA256=512d746417c1ba8ca43602c0637818ac85643531f1de8c480fbb5293b82a
 # PLUGIN_VERSION from this repository's GitHub Releases (published by .github/workflows/release.yml)
 # and checks it against the release's .sha256 file. PLUGIN_SOURCE=local uses the jar built by
 # "mvn package" instead, for testing changes before they are released.
-ARG PLUGIN_VERSION=0.9.1
+ARG PLUGIN_VERSION=0.9.2
 ARG PLUGIN_SOURCE=release
 ARG PLUGIN_REPO=rb19035/minecraft-empires-plugin
 
