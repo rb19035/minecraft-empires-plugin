@@ -40,7 +40,8 @@ import java.util.function.Predicate;
  *     <li>plants seeds on any empty farmland,</li>
  *     <li>walks back to the chest to drop off its harvest and pick up more seeds.</li>
  * </ol>
- * An unpaired farmer, or one whose chest has been picked up, stands idle. A farmer paired with a bed (see
+ * A farmer that is away from its farm, e.g. in the morning after sleeping in a house some way off, first walks to the
+ * chest using {@link NpcJourney}. An unpaired farmer, or one whose chest has been picked up, stands idle. A farmer paired with a bed (see
  * {@link NpcBedTrait}) stops work at night and goes to sleep. Supported crops are listed in
  * {@link FarmCrop}. Citizens saves the paired chest's UUID and the radius with the NPC.
  * Items the farmer is carrying are not saved: when it despawns they go into the chest (or are dropped if the chest
@@ -68,6 +69,8 @@ public class FarmerTrait extends Trait
     private static final int SEEDS_TO_CARRY = 64;
     /** Head back to the chest once the farmer carries this many harvested (non-seed) items. */
     private static final int DEPOSIT_THRESHOLD = 128;
+    /** A farmer this many blocks beyond its farm's edge walks back to the chest before it starts work. */
+    private static final int FARM_EDGE_MARGIN = 3;
 
     @Persist( "farmingChest" )
     private String farmingChestUuid;
@@ -85,6 +88,9 @@ public class FarmerTrait extends Trait
 
     /** Where the paired chest is right now; looked up from {@link FarmingChestManager} each time the farmer thinks. */
     private Location chestLocation;
+
+    /** The walk to work, e.g. from the farmer's house in the morning. */
+    private NpcJourney commute;
 
     private enum Task
     {
@@ -149,6 +155,7 @@ public class FarmerTrait extends Trait
         NpcBedTrait bedTrait = npc.getTraitNullable( NpcBedTrait.class );
         if ( bedTrait != null && bedTrait.isResting() )
         {
+            commute().cancel();
             resetTask();
             return;
         }
@@ -157,8 +164,9 @@ public class FarmerTrait extends Trait
         if ( currentChestLocation == null )
         {
             // Not paired, or the chest has been picked up: stop and wait.
-            if ( task != Task.IDLE )
+            if ( task != Task.IDLE || commute().isActive() )
             {
+                commute().cancel();
                 npc.getNavigator().cancelNavigation();
                 resetTask();
             }
@@ -169,6 +177,7 @@ public class FarmerTrait extends Trait
         if ( !currentChestLocation.equals( chestLocation ) )
         {
             // The chest was moved: start over at the new farm.
+            commute().cancel();
             npc.getNavigator().cancelNavigation();
             resetTask();
             chestLocation = currentChestLocation;
@@ -177,6 +186,23 @@ public class FarmerTrait extends Trait
         if ( !chestLocation.getWorld().isChunkLoaded( chestLocation.getBlockX() >> 4, chestLocation.getBlockZ() >> 4 ) )
         {
             return;
+        }
+
+        if ( isAwayFromFarm() )
+        {
+            // e.g. just woken up in a house some way off: walk to the chest first (teleported there if the way is
+            // blocked), rather than setting off for individual crops that are out of reach.
+            resetTask();
+            NpcJourney.Status status = commute().update(
+                    NpcJourney.standingSpotNextTo( chestLocation.getBlock() ), REACH, THINK_INTERVAL_TICKS );
+            if ( status == NpcJourney.Status.WALKING )
+            {
+                return;
+            }
+        } else if ( commute().isActive() )
+        {
+            // Made it to the edge of the farm: get straight to work.
+            commute().cancel();
         }
 
         if ( task == Task.IDLE )
@@ -189,12 +215,45 @@ public class FarmerTrait extends Trait
     }
 
     @Override
+    public void onSpawn()
+    {
+        // Lets the NPC through doors, e.g. into its house at night.
+        NpcJourney.allowThroughDoors( npc );
+    }
+
+    @Override
     public void onDespawn()
     {
+        commute().cancel();
         npc.getNavigator().cancelNavigation();
         resetTask();
         chestLocation = resolveChestLocation();
         unloadCarriedItems();
+    }
+
+    private NpcJourney commute()
+    {
+        if ( commute == null )
+        {
+            commute = new NpcJourney( npc );
+        }
+        return commute;
+    }
+
+    /**
+     * @return true if the farmer is beyond the edge of its farm (plus a small margin)
+     */
+    private boolean isAwayFromFarm()
+    {
+        Location here = npc.getEntity().getLocation();
+        if ( here.getWorld() != chestLocation.getWorld() )
+        {
+            return true;
+        }
+        int edge = farmRadius + FARM_EDGE_MARGIN;
+        return Math.abs( here.getBlockX() - chestLocation.getBlockX() ) > edge
+                || Math.abs( here.getBlockZ() - chestLocation.getBlockZ() ) > edge
+                || Math.abs( here.getBlockY() - chestLocation.getBlockY() ) > VERTICAL_SCAN + FARM_EDGE_MARGIN;
     }
 
     private Location resolveChestLocation()
@@ -515,27 +574,12 @@ public class FarmerTrait extends Trait
 
     private void navigateTo( Block block )
     {
-        Location destination = block.getType().isSolid() ? findStandingSpotNextTo( block ) : block.getLocation();
+        Location destination = block.getType().isSolid()
+                ? NpcJourney.standingSpotNextTo( block )
+                : block.getLocation().add( 0.5, 0, 0.5 );
+        npc.getNavigator().setTarget( destination );
+        // setTarget() resets the local parameters, so they have to be set afterwards.
         npc.getNavigator().getLocalParameters().distanceMargin( 1.0 );
-        npc.getNavigator().setTarget( destination.add( 0.5, 0, 0.5 ) );
-    }
-
-    /**
-     * A solid block such as a chest can't be walked into, so path to an open spot beside it instead.
-     */
-    private Location findStandingSpotNextTo( Block block )
-    {
-        for ( BlockFace face : new BlockFace[]{ BlockFace.NORTH, BlockFace.SOUTH, BlockFace.EAST, BlockFace.WEST } )
-        {
-            Block feet = block.getRelative( face );
-            if ( feet.isPassable()
-                    && feet.getRelative( BlockFace.UP ).isPassable()
-                    && feet.getRelative( BlockFace.DOWN ).getType().isSolid() )
-            {
-                return feet.getLocation();
-            }
-        }
-        return block.getRelative( BlockFace.UP ).getLocation();
     }
 
     private boolean isWithinReach( Block block )
