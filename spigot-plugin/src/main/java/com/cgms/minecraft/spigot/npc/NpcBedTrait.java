@@ -15,14 +15,14 @@ import net.citizensnpcs.trait.SleepTrait;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.block.Block;
-import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Villager;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
  * Citizens trait that gives any NPC a home bed: at night the NPC walks to its paired {@link NpcBed} and sleeps there,
- * and at dawn it wakes up.
+ * and at dawn it wakes up. The bed can be any distance away: the walk uses {@link NpcJourney}, which goes in hops and
+ * teleports the NPC home if it gets stuck.
  * <p>
  * It isn't specific to farmers. Other traits that move the NPC around should check {@link #isResting()} and stand
  * down while it returns true, so the two don't fight over the navigator ({@link FarmerTrait} does this).
@@ -45,16 +45,14 @@ public class NpcBedTrait extends Trait
     private static final long BEDTIME_END = 23460;
     /** How close (in blocks) to the bed the NPC must be to lie down. */
     private static final double REACH = 2.5;
-    /** If the NPC still can't reach its bed after this many ticks, it is teleported there. */
-    private static final int WALK_TIMEOUT_TICKS = 60 * 20;
 
     @Persist( "bed" )
     private String npcBedUuid;
 
     private int tickCounter;
-    private boolean headingToBed;
-    private int walkingTicks;
     private boolean sleeping;
+    /** The walk home; it may be a long way from where the NPC works. */
+    private NpcJourney journey;
 
     public NpcBedTrait()
     {
@@ -129,7 +127,7 @@ public class NpcBedTrait extends Trait
         Block head = findBedHead();
         if ( head == null || !isBedtime( head.getWorld() ) )
         {
-            if ( sleeping || headingToBed )
+            if ( sleeping || journey().isActive() )
             {
                 wakeUp();
             }
@@ -152,42 +150,31 @@ public class NpcBedTrait extends Trait
             return;
         }
 
-        if ( !headingToBed )
+        // Bedtime: walk home (or be teleported there if the way is blocked), then lie down.
+        NpcJourney.Status status = journey().update( NpcJourney.standingSpotNextTo( head ), 1.5, CHECK_INTERVAL_TICKS );
+        if ( status != NpcJourney.Status.WALKING )
         {
-            // Bedtime: take over the navigator from whatever the NPC was doing.
-            LOGGER.debug( "NPC {} heading to bed at {}", npc.getId(), head.getLocation() );
-            headingToBed = true;
-            walkingTicks = 0;
-            walkTo( head );
-            return;
-        }
-
-        walkingTicks += CHECK_INTERVAL_TICKS;
-        if ( walkingTicks >= WALK_TIMEOUT_TICKS )
-        {
-            LOGGER.debug( "NPC {} could not reach its bed; teleporting it there", npc.getId() );
-            npc.getNavigator().cancelNavigation();
-            npc.teleport( standingSpotNextTo( head ).add( 0.5, 0, 0.5 ),
-                    org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.PLUGIN );
             lieDown( head );
-            return;
         }
+    }
 
-        if ( !npc.getNavigator().isNavigating() )
-        {
-            walkTo( head );
-        }
+    @Override
+    public void onSpawn()
+    {
+        // Lets the NPC through doors, e.g. into its house at night.
+        NpcJourney.allowThroughDoors( npc );
     }
 
     @Override
     public void onDespawn()
     {
-        headingToBed = false;
+        journey().cancel();
         sleeping = false;
     }
 
     private void lieDown( Block head )
     {
+        journey().cancel();
         npc.getNavigator().cancelNavigation();
 
         if ( npc.getEntity() instanceof Villager villager )
@@ -207,7 +194,6 @@ public class NpcBedTrait extends Trait
         }
 
         sleeping = true;
-        headingToBed = false;
         LOGGER.debug( "NPC {} is asleep", npc.getId() );
     }
 
@@ -228,13 +214,17 @@ public class NpcBedTrait extends Trait
                 sleepTrait.setSleeping( null );
             }
         }
-        if ( headingToBed && npc.isSpawned() )
-        {
-            npc.getNavigator().cancelNavigation();
-        }
+        journey().cancel();
         sleeping = false;
-        headingToBed = false;
-        walkingTicks = 0;
+    }
+
+    private NpcJourney journey()
+    {
+        if ( journey == null )
+        {
+            journey = new NpcJourney( npc );
+        }
+        return journey;
     }
 
     private void removeSleepTrait()
@@ -255,30 +245,6 @@ public class NpcBedTrait extends Trait
     {
         long time = world.getTime();
         return time >= BEDTIME_START && time <= BEDTIME_END;
-    }
-
-    private void walkTo( Block head )
-    {
-        npc.getNavigator().getLocalParameters().distanceMargin( 1.0 );
-        npc.getNavigator().setTarget( standingSpotNextTo( head ).add( 0.5, 0, 0.5 ) );
-    }
-
-    /**
-     * A bed is a solid block, so path to an open spot beside it.
-     */
-    private static Location standingSpotNextTo( Block bedHead )
-    {
-        for ( BlockFace face : new BlockFace[]{ BlockFace.NORTH, BlockFace.SOUTH, BlockFace.EAST, BlockFace.WEST } )
-        {
-            Block feet = bedHead.getRelative( face );
-            if ( feet.isPassable()
-                    && feet.getRelative( BlockFace.UP ).isPassable()
-                    && feet.getRelative( BlockFace.DOWN ).getType().isSolid() )
-            {
-                return feet.getLocation();
-            }
-        }
-        return bedHead.getRelative( BlockFace.UP ).getLocation();
     }
 
     private boolean isWithinReach( Block block )
