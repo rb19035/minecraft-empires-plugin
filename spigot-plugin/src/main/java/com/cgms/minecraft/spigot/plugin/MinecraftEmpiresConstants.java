@@ -16,6 +16,7 @@ public class MinecraftEmpiresConstants
     public static final String NPC_BODYGUARD_TYPE = "Bodyguard";
     public static final String NPC_ARCHER_TYPE = "Archer";
     public static final String NPC_VILLAGER_TYPE = "Villager";
+    public static final String NPC_FARMER_TYPE = "Farmer";
 
     /**
      * Constants for entity types in Minecraft Empires
@@ -30,4 +31,8 @@ public class MinecraftEmpiresConstants
      */
     public static final String BELLS_OF_TELEPORTATION = "Bells of Teleportation";
     public static final String BELLS_OF_TELEPORTATION_UUID_FIELD = "bell-of-teleportation-uuid";
+    public static final String FARMING_CHEST = "Farming Chest";
+    public static final String FARMING_CHEST_UUID_FIELD = "farming-chest-uuid";
+    public static final String NPC_BED = "NPC Bed";
+    public static final String NPC_BED_UUID_FIELD = "npc-bed-uuid";
 }

@@ -15,5 +15,5 @@ commands:
     usage: "/magic-gui"
   empire-cmd:
     description: "Commands for managing empires"
-    usage: "/empire-cmd [subcommand] <args>"
+    usage: "/empire-cmd <create|rename|farming-chest|pair|bed|pair-bed|npcs> <args>"
 

@@ -6,6 +6,7 @@
 
 package com.cgms.minecraft.spigot.empire;
 
+import com.cgms.minecraft.spigot.npc.FarmerTrait;
 import com.cgms.minecraft.spigot.plugin.EntityType;
 import com.cgms.minecraft.spigot.plugin.NpcType;
 import lombok.NonNull;
@@ -13,7 +14,6 @@ import net.citizensnpcs.api.CitizensAPI;
 import net.citizensnpcs.api.npc.NPC;
 import net.citizensnpcs.api.trait.trait.Inventory;
 import net.citizensnpcs.api.trait.trait.Owner;
-import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.entity.Villager;
@@ -77,7 +77,8 @@ public class EmpireNPC
         this.npc.setName( this.getName() );
 
         Owner ownerTrait = npc.getOrAddTrait( Owner.class );
-        ownerTrait.setOwner( Bukkit.getPlayer( this.empire.getLeaderUUID() ) );
+        // Bukkit.getPlayer(String) looks players up by name, not UUID, so use the UUID overload.
+        ownerTrait.setOwner( UUID.fromString( this.empire.getLeaderUUID() ) );
 
         Inventory npcInventoryTrait = this.npc.getOrAddTrait(Inventory.class);
 
@@ -90,6 +91,18 @@ public class EmpireNPC
             villager.setCanPickupItems( true );
             villager.setBreed( true );
             this.npc.data().set( NPC.Metadata.USE_MINECRAFT_AI, true );
+
+        } else if ( this.npcType.equals( NpcType.FARMER ) )
+        {
+            // The FarmerTrait drives this NPC through the Citizens navigator, so vanilla villager AI stays off
+            // (it would otherwise wander off and fight the navigator).
+            if ( this.npc.getEntity() instanceof Villager villager )
+            {
+                villager.setProfession( Villager.Profession.FARMER );
+                villager.setVillagerLevel( 2 );
+            }
+            this.npc.data().set( NPC.Metadata.USE_MINECRAFT_AI, false );
+            this.npc.getOrAddTrait( FarmerTrait.class );
 
         } else
         {
@@ -226,12 +239,12 @@ public class EmpireNPC
     {
         for ( Empire enemy : this.empire.getEnemyList() )
         {
-            sentinelTrait.addTarget( "uuid:" + empire.getLeaderUUID() );
-            sentinelTrait.addTarget( this.empire.getLeaderName() + ": Villager" );
-            sentinelTrait.addTarget( this.empire.getLeaderName() + ": Knight" );
-            sentinelTrait.addTarget( this.empire.getLeaderName() + ": Archer" );
-            sentinelTrait.addTarget( this.empire.getLeaderName() + ": Bodyguard" );
-            sentinelTrait.addTarget( this.empire.getLeaderName() + ": Soldier" );
+            sentinelTrait.addTarget( "uuid:" + enemy.getLeaderUUID() );
+            // Sentinel's npc: targets are regexes. Enemy NPCs are named <leader>-<label>-<n>, or <leader>: <label>
+            // if they were spawned before the naming change. Minecraft usernames need no regex escaping; (?i) because
+            // Sentinel may lowercase the regex.
+            sentinelTrait.addTarget( "npc:(?i)" + enemy.getLeaderName() + "-\\w+-\\d+" );
+            sentinelTrait.addTarget( "npc:(?i)" + enemy.getLeaderName() + ": \\w+" );
         }
 
         sentinelTrait.addTarget( "monsters" );
