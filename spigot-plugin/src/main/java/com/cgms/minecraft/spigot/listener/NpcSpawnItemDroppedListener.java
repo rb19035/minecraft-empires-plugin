@@ -10,8 +10,9 @@ import com.cgms.minecraft.spigot.database.EmpireFacade;
 import com.cgms.minecraft.spigot.database.EmpireNpcFacade;
 import com.cgms.minecraft.spigot.empire.Empire;
 import com.cgms.minecraft.spigot.empire.EmpireNPC;
+import com.cgms.minecraft.spigot.command.EmpireCommandOptions;
+import com.cgms.minecraft.spigot.npc.OwnedNpcs;
 import com.cgms.minecraft.spigot.plugin.EntityType;
-import com.cgms.minecraft.spigot.plugin.MinecraftEmpiresConstants;
 import com.cgms.minecraft.spigot.plugin.NpcType;
 import net.citizensnpcs.api.npc.NPC;
 import org.bukkit.Material;
@@ -53,55 +54,44 @@ public class NpcSpawnItemDroppedListener implements Listener
                 return;
             }
 
-            EmpireNPC empireNPC = null;
-            if( itemDroppedName.equalsIgnoreCase( MinecraftEmpiresConstants.NPC_VILLAGER_TYPE ) )
+            NpcType npcType = NpcType.fromDisplayName( itemDroppedName );
+            if ( npcType == null )
             {
-                empireNPC = new EmpireNPC(
-                        player.getName() + ": Villager",
-                        EntityType.VILLAGER,
-                        NpcType.VILLAGER,
-                        empire
-                );
+                LOGGER.debug( "Dropped player head {} is not an NPC spawn item.", itemDroppedName );
+                return;
+            }
 
-            } else if ( itemDroppedName.equalsIgnoreCase( MinecraftEmpiresConstants.NPC_ARCHER_TYPE ) )
-            {
-                empireNPC = new EmpireNPC(
-                        player.getName() + ": Archer",
-                        EntityType.PLAYER,
-                        NpcType.ARCHER,
-                        empire
-                );
-            }
-            else if ( itemDroppedName.equalsIgnoreCase( MinecraftEmpiresConstants.NPC_BODYGUARD_TYPE ) )
-            {
-                empireNPC = new EmpireNPC(
-                        player.getName() + ": Bodyguard",
-                        EntityType.PLAYER,
-                        NpcType.BODY_GUARD,
-                        empire
-                );
-            } else if ( itemDroppedName.equalsIgnoreCase( MinecraftEmpiresConstants.NPC_ARMORED_KNIGHT_TYPE ) )
-            {
-                empireNPC = new EmpireNPC(
-                        player.getName() + ": Knight",
-                        EntityType.PLAYER,
-                        NpcType.ARMORED_KNIGHT,
-                        empire
-                );
-            } else if ( itemDroppedName.equalsIgnoreCase( MinecraftEmpiresConstants.NPC_FOOT_SOLDIER_TYPE ) )
-            {
-                empireNPC = new EmpireNPC(
-                        player.getName() + ": Soldier",
-                        EntityType.PLAYER,
-                        NpcType.FOOT_SOLDIER,
-                        empire
-                );
-            }
+            // Every NPC gets a unique, space-free name (e.g. doug-Knight-1) so it can be named in commands.
+            EmpireNPC empireNPC = new EmpireNPC(
+                    OwnedNpcs.nextName( player, npcType ),
+                    deriveEntityType( npcType ),
+                    npcType,
+                    empire
+            );
 
             empireNpcFacade.create( empireNPC );
             empireNPC.spawn( event.getItemDrop().getLocation() );
+
+            if ( npcType == NpcType.FARMER )
+            {
+                player.sendMessage( empireNPC.getName() + " is ready to work. Pair it with a Farming Chest: /empire-cmd "
+                        + EmpireCommandOptions.PAIR_COMMAND + " " + empireNPC.getName() + " <chest-name>" );
+            } else
+            {
+                player.sendMessage( empireNPC.getName() + " has joined your empire. See all your NPCs with /empire-cmd "
+                        + EmpireCommandOptions.NPCS_COMMAND + "." );
+            }
+
             droppedItem.remove();
         }
     }
 
+    private static EntityType deriveEntityType( NpcType npcType )
+    {
+        return switch ( npcType )
+        {
+            case FARMER, VILLAGER -> EntityType.VILLAGER;
+            case ARMORED_KNIGHT, BODY_GUARD, FOOT_SOLDIER, ARCHER -> EntityType.PLAYER;
+        };
+    }
 }

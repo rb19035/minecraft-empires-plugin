@@ -6,7 +6,7 @@
 
 package com.cgms.minecraft.spigot.command;
 
-import com.cgms.minecraft.spigot.Exception.UniqueConstraintException;
+import com.cgms.minecraft.spigot.exception.UniqueConstraintException;
 import com.cgms.minecraft.spigot.database.EmpireFacade;
 import com.cgms.minecraft.spigot.empire.Empire;
 import com.cgms.minecraft.spigot.empire.EmpireLeaderEntityType;

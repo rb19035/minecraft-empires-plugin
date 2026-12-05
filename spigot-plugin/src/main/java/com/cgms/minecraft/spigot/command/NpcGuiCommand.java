@@ -73,6 +73,13 @@ public class NpcGuiCommand implements CommandExecutor
         npcButton.setItemMeta( npcButtonMeta );
 
         inventory.setItem( 5, npcButton );
+
+        npcButton = new ItemStack( Material.PLAYER_HEAD );
+        npcButtonMeta = npcButton.getItemMeta();
+        npcButtonMeta.setDisplayName( MinecraftEmpiresConstants.NPC_FARMER_TYPE );
+        npcButton.setItemMeta( npcButtonMeta );
+
+        inventory.setItem( 6, npcButton );
         player.openInventory( inventory );
 
         return true;

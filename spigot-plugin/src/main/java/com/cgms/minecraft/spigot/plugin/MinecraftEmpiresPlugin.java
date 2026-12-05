@@ -11,25 +11,41 @@ import com.cgms.minecraft.spigot.command.EmpireCommandTabCompleter;
 import com.cgms.minecraft.spigot.command.MagicItemsGuiCommand;
 import com.cgms.minecraft.spigot.command.NpcGuiCommand;
 import com.cgms.minecraft.spigot.listener.*;
-import com.cgms.minecraft.spigot.schedule.job.AiServerHeartbeatJob;
+import com.cgms.minecraft.spigot.npc.FarmerTrait;
+import com.cgms.minecraft.spigot.npc.NpcBedTrait;
+import net.citizensnpcs.api.CitizensAPI;
+import net.citizensnpcs.api.trait.TraitInfo;
 import org.bukkit.event.Listener;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.java.JavaPlugin;
-import org.quartz.*;
-import org.quartz.impl.StdSchedulerFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 
 public class MinecraftEmpiresPlugin extends JavaPlugin implements Listener
 {
     private static final Logger LOGGER = LoggerFactory.getLogger( MinecraftEmpiresPlugin.class.getName() );
+    private static final String EMPIRE_PLUGIN_DIR = "./plugins/Empires/";
 
     @Override
     public void onEnable()
     {
         try
         {
+            // Create the Empires plugin directory if it does not already exist.
+            Path path = Paths.get( EMPIRE_PLUGIN_DIR );
+            Files.createDirectories(path);
+
             PluginManager pluginManager = getServer().getPluginManager();
+
+            // Register custom Citizens traits so Citizens can recreate them when it loads saved NPCs
+            CitizensAPI.getTraitFactory().registerTrait(
+                    TraitInfo.create( FarmerTrait.class ).withName( FarmerTrait.TRAIT_NAME ) );
+            CitizensAPI.getTraitFactory().registerTrait(
+                    TraitInfo.create( NpcBedTrait.class ).withName( NpcBedTrait.TRAIT_NAME ) );
 
             // Load all the listeners
             pluginManager.registerEvents( new NpcNavigationCompleteListener(), this );
@@ -42,7 +58,12 @@ public class MinecraftEmpiresPlugin extends JavaPlugin implements Listener
             pluginManager.registerEvents( new GuiListener(), this );
             pluginManager.registerEvents( new NpcSpawnListener(), this );
             pluginManager.registerEvents( new NpcDeathListener(), this );
+            pluginManager.registerEvents( new NpcRemoveListener(), this );
             pluginManager.registerEvents( new BlockPlacedListener(), this );
+            pluginManager.registerEvents( new FarmingChestBlockPlacedListener(), this );
+            pluginManager.registerEvents( new FarmingChestBlockDropListener(), this );
+            pluginManager.registerEvents( new NpcBedBlockPlacedListener( this ), this );
+            pluginManager.registerEvents( new NpcBedBlockBreakListener(), this );
 
             // Load all the commands and menus
             this.getCommand( "npc-gui" ).setExecutor( new NpcGuiCommand() );
@@ -51,22 +72,22 @@ public class MinecraftEmpiresPlugin extends JavaPlugin implements Listener
             this.getCommand( "empire-cmd" ).setTabCompleter( new EmpireCommandTabCompleter() );
 
 
-            SchedulerFactory sf = new StdSchedulerFactory();
-            Scheduler scheduler = sf.getScheduler();
-
-            // Init AI server heartbeat job
-            JobDetail job = JobBuilder.newJob( AiServerHeartbeatJob.class )
-                    .withIdentity("aiServerHeartbeatJob", "heartbeatGroup" )
-                    .build();
-
-            Trigger trigger = TriggerBuilder.newTrigger()
-                    .withIdentity("aiServerHeartbeatJobTrigger", "heartbeatGroup")
-                    .startNow()
-                    .withSchedule(CronScheduleBuilder.cronSchedule("0 0/5 * * * ?")) // Run every 5 minutes
-                    .build();
-
-            scheduler.scheduleJob(job, trigger);
-            scheduler.start();
+//            SchedulerFactory sf = new StdSchedulerFactory();
+//            Scheduler scheduler = sf.getScheduler();
+//
+//            // Init AI server heartbeat job
+//            JobDetail job = JobBuilder.newJob( AiServerHeartbeatJob.class )
+//                    .withIdentity("aiServerHeartbeatJob", "heartbeatGroup" )
+//                    .build();
+//
+//            Trigger trigger = TriggerBuilder.newTrigger()
+//                    .withIdentity("aiServerHeartbeatJobTrigger", "heartbeatGroup")
+//                    .startNow()
+//                    .withSchedule(CronScheduleBuilder.cronSchedule("0 0/5 * * * ?")) // Run every 5 minutes
+//                    .build();
+//
+//            scheduler.scheduleJob(job, trigger);
+//            scheduler.start();
 
             LOGGER.info( "Minecraft Empires Plugin has been enabled!" );
 

@@ -6,7 +6,7 @@
 
 package com.cgms.minecraft.spigot.database;
 
-import com.cgms.minecraft.spigot.Exception.UniqueConstraintException;
+import com.cgms.minecraft.spigot.exception.UniqueConstraintException;
 import lombok.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

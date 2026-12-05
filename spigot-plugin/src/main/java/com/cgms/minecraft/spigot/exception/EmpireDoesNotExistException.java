@@ -4,7 +4,7 @@
  * The Cow Goes Moo Software (TCGMS)
  */
 
-package com.cgms.minecraft.spigot.Exception;
+package com.cgms.minecraft.spigot.exception;
 
 public class EmpireDoesNotExistException extends Exception
 {

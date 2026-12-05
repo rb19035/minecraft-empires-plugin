@@ -6,7 +6,7 @@
 
 package com.cgms.minecraft.spigot.database;
 
-import com.cgms.minecraft.spigot.Exception.UniqueConstraintException;
+import com.cgms.minecraft.spigot.exception.UniqueConstraintException;
 import com.cgms.minecraft.spigot.empire.Empire;
 import com.cgms.minecraft.spigot.empire.EmpireLeaderEntityType;
 import lombok.NonNull;
